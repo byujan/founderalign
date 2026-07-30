@@ -54,10 +54,12 @@ export async function signInWithPassword(_prev: AuthState, formData: FormData): 
 export async function signUpWithPassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirmPassword") ?? "");
   const next = safeNext(String(formData.get("next") ?? ""));
 
   if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address." };
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
+  if (password !== confirm) return { error: "Passwords don't match." };
   if (!supabaseConfigured) return { error: "Sign-up isn't configured yet." };
 
   const supabase = await createSupabaseServerClient();

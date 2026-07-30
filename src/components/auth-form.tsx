@@ -95,6 +95,21 @@ export function AuthForm({ next, linkError }: { next: string; linkError?: boolea
           </label>
         )}
 
+        {mode === "signup" && (
+          <label className="flex flex-col gap-1.5">
+            <span className="fa-label">Confirm password</span>
+            <input
+              className="fa-in"
+              type="password"
+              name="confirmPassword"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              placeholder="Re-enter your password"
+            />
+          </label>
+        )}
+
         <div>
           <SubmitButton mode={mode} />
         </div>
