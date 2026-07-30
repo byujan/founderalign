@@ -1,0 +1,116 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/* ============ Identity ============
+ * Auth (magic links + sessions) is handled by Supabase Auth. This table
+ * is the app's own user row, auto-provisioned on first authenticated
+ * request and linked to the Supabase auth user via supabaseId. */
+
+model User {
+  id         String   @id @default(cuid())
+  supabaseId String?  @unique
+  name       String?
+  email      String   @unique
+  createdAt  DateTime @default(now())
+
+  participants    Participant[]
+  createdSessions AlignmentSession[] @relation("CreatedSessions")
+}
+
+/* ============ Founder Alignment domain ============ */
+
+model AlignmentSession {
+  id               String    @id @default(cuid())
+  inviteCode       String    @unique
+  title            String?
+  createdById      String
+  expectedCount    Int // 2–5 founders, set at creation
+  rosterLocked     Boolean   @default(false)
+  questionsVersion Int       @default(1)
+  paidAt           DateTime?
+  stripeCheckoutSessionId String? @unique
+  createdAt        DateTime  @default(now())
+
+  createdBy    User          @relation("CreatedSessions", fields: [createdById], references: [id])
+  participants Participant[]
+  pairReports  PairReport[]
+}
+
+enum ParticipantRole {
+  HOST
+  MEMBER
+}
+
+enum ParticipantStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+
+model Participant {
+  id          String            @id @default(cuid())
+  sessionId   String
+  userId      String
+  displayName String
+  role        ParticipantRole   @default(MEMBER)
+  status      ParticipantStatus @default(IN_PROGRESS)
+  submittedAt DateTime?
+  createdAt   DateTime          @default(now())
+
+  session AlignmentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers Answer[]
+
+  @@unique([sessionId, userId])
+}
+
+enum AnswerKind {
+  STRUCTURED
+  OPEN
+  AOR
+}
+
+model Answer {
+  id            String     @id @default(cuid())
+  participantId String
+  questionKey   String // "s:hours" | "o:25" | "aor:Sales"
+  kind          AnswerKind
+  // number | string | { s: number, p: number }
+  value         Json
+  // marks delicate topics (stress, legal status); shared and analyzed like
+  // any other answer, just flagged so readers know they're sensitive
+  sensitive     Boolean    @default(false)
+  updatedAt     DateTime   @updatedAt
+
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@unique([participantId, questionKey])
+}
+
+enum GuideStatus {
+  PENDING
+  GENERATING
+  DONE
+  FALLBACK
+}
+
+model PairReport {
+  id             String      @id @default(cuid())
+  sessionId      String
+  // unordered pair, stored with participantAId < participantBId
+  participantAId String
+  participantBId String
+  guide          Json? // [{ category, verdict, rationale, prompt }]
+  model          String?
+  status         GuideStatus @default(PENDING)
+  generatedAt    DateTime?
+
+  session AlignmentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, participantAId, participantBId])
+}
