@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { supabaseConfigured } from "@/lib/supabase/env";
 
-export type SignInState = { error?: string; sentTo?: string };
+export type AuthState = { error?: string; info?: string; sentTo?: string };
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 function safeNext(next: string | null): string {
   // Only allow same-origin app paths as post-login redirect targets.
@@ -23,19 +25,61 @@ async function originFromHeaders(): Promise<string> {
   return process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 }
 
-export async function sendMagicLink(
-  _prev: SignInState,
-  formData: FormData
-): Promise<SignInState> {
+/** Single entry point used by the auth form; dispatches on the `mode` field. */
+export async function authenticate(prev: AuthState, formData: FormData): Promise<AuthState> {
+  switch (String(formData.get("mode"))) {
+    case "signup":
+      return signUpWithPassword(prev, formData);
+    case "magic":
+      return sendMagicLink(prev, formData);
+    default:
+      return signInWithPassword(prev, formData);
+  }
+}
+
+export async function signInWithPassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  const next = safeNext(String(formData.get("next") ?? ""));
+
+  if (!EMAIL_RE.test(email) || !password) return { error: "Enter your email and password." };
+  if (!supabaseConfigured) return { error: "Sign-in isn't configured yet." };
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) return { error: error.message };
+  redirect(next);
+}
+
+export async function signUpWithPassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  const next = safeNext(String(formData.get("next") ?? ""));
+
+  if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address." };
+  if (password.length < 8) return { error: "Password must be at least 8 characters." };
+  if (!supabaseConfigured) return { error: "Sign-up isn't configured yet." };
+
+  const supabase = await createSupabaseServerClient();
+  const origin = await originFromHeaders();
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}` },
+  });
+  if (error) return { error: error.message };
+  // If email confirmation is disabled in Supabase, signUp returns a session
+  // and we're logged in immediately. Otherwise a confirmation email was sent.
+  if (data.session) redirect(next);
+  return { info: "Account created — check your email to confirm your address, then sign in." };
+}
+
+export async function sendMagicLink(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const next = safeNext(String(formData.get("next") ?? ""));
 
-  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-    return { error: "Enter a valid email address." };
-  }
-  if (!supabaseConfigured) {
-    return { error: "Sign-in isn't configured yet. Add your Supabase keys to .env." };
-  }
+  if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address." };
+  if (!supabaseConfigured) return { error: "Sign-in isn't configured yet." };
 
   const supabase = await createSupabaseServerClient();
   const origin = await originFromHeaders();
