@@ -80,12 +80,13 @@ export async function SiteHeader() {
               Your sessions
             </Link>
             <div className="flex items-center gap-3 sm:pl-4 sm:border-l border-line">
-              <span
-                className="hidden sm:inline text-ink-soft text-[13px] max-w-[170px] truncate"
-                title={user.email}
+              <Link
+                href="/account"
+                className="hidden sm:inline text-ink-soft hover:text-a text-[13px] max-w-[170px] truncate transition-colors"
+                title={`${user.email} — account settings`}
               >
                 {user.email}
-              </span>
+              </Link>
               <form action={signOut}>
                 <button className="fa-btn ghost small" type="submit">
                   Sign out

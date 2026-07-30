@@ -96,6 +96,40 @@ export async function sendMagicLink(_prev: AuthState, formData: FormData): Promi
   return { sentTo: email };
 }
 
+/** Sends a password-reset email (routes back to /account to set a new one). */
+export async function requestPasswordReset(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address." };
+  if (!supabaseConfigured) return { error: "Password reset isn't configured yet." };
+
+  const supabase = await createSupabaseServerClient();
+  const origin = await originFromHeaders();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/callback?next=${encodeURIComponent("/account?reset=1")}`,
+  });
+  if (error) return { error: error.message };
+  return { sentTo: email };
+}
+
+/** Sets a new password for the currently signed-in (or recovery) session. */
+export async function updatePassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirmPassword") ?? "");
+  if (password.length < 8) return { error: "Password must be at least 8 characters." };
+  if (password !== confirm) return { error: "Passwords don't match." };
+  if (!supabaseConfigured) return { error: "Not configured." };
+
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "You need to be signed in to change your password." };
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { error: error.message };
+  return { info: "Password updated. You can use it to sign in from now on." };
+}
+
 export async function signOut() {
   if (supabaseConfigured) {
     const supabase = await createSupabaseServerClient();

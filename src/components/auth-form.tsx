@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { authenticate, type AuthState } from "@/app/actions/auth-actions";
@@ -121,6 +122,14 @@ export function AuthForm({ next, linkError }: { next: string; linkError?: boolea
               ? "Create an account with a password. No email round-trip if confirmation is off."
               : "Sign in with the password you set. No email involved."}
         </p>
+
+        {mode === "signin" && (
+          <p className="text-[13px]">
+            <Link href="/auth/forgot" className="text-a underline">
+              Forgot your password?
+            </Link>
+          </p>
+        )}
       </form>
     </div>
   );
